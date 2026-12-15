@@ -21,6 +21,8 @@ let lastSpawn = 0;
 let lastFrame = 0;
 let lastVideoTime = -1;
 let cursor = null;
+let fistClosed = false;
+let grabTriggered = false;
 let balls = [];
 let animationId;
 let timerId;
@@ -80,11 +82,13 @@ function beginGame() {
   timeLeft = 30;
   balls = [];
   cursor = null;
+  fistClosed = false;
+  grabTriggered = false;
   lastSpawn = 0;
   lastVideoTime = -1;
   scoreEl.textContent = score;
   timeEl.textContent = timeLeft;
-  statusEl.textContent = "손바닥을 화면에 보여주세요";
+  statusEl.textContent = "손바닥을 펴고 화면에 보여주세요";
   resultPanel.classList.add("hidden");
   running = true;
   lastFrame = performance.now();
@@ -107,6 +111,29 @@ function endGame() {
   statusEl.textContent = "게임 종료";
 }
 
+function distance2D(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function isFist(landmarks) {
+  const wrist = landmarks[0];
+  const fingerPairs = [
+    [8, 6],   // 검지 끝 / 중간 관절
+    [12, 10], // 중지
+    [16, 14], // 약지
+    [20, 18]  // 새끼손가락
+  ];
+
+  // 주먹을 쥐면 손가락 끝이 중간 관절보다 손목에 가까워집니다.
+  const curledCount = fingerPairs.filter(([tipIndex, pipIndex]) => {
+    const tipDistance = distance2D(landmarks[tipIndex], wrist);
+    const pipDistance = distance2D(landmarks[pipIndex], wrist);
+    return tipDistance < pipDistance * 1.12;
+  }).length;
+
+  return curledCount >= 3;
+}
+
 function detectHand() {
   if (!handLandmarker || video.readyState < 2) return;
   if (video.currentTime === lastVideoTime) return;
@@ -115,11 +142,12 @@ function detectHand() {
   const landmarks = result.landmarks?.[0];
   if (!landmarks) {
     cursor = null;
+    fistClosed = false;
     statusEl.textContent = "손바닥을 화면에 보여주세요";
     return;
   }
 
-  // 손목과 손가락 관절을 평균 내 손바닥 중앙을 커서로 사용합니다.
+  // 손바닥 중앙 위치는 유지합니다.
   const palmPoints = [landmarks[0], landmarks[5], landmarks[9], landmarks[13], landmarks[17]];
   const centerX = palmPoints.reduce((sum, point) => sum + point.x, 0) / palmPoints.length;
   const centerY = palmPoints.reduce((sum, point) => sum + point.y, 0) / palmPoints.length;
@@ -127,7 +155,13 @@ function detectHand() {
     x: (1 - centerX) * canvas.clientWidth,
     y: centerY * canvas.clientHeight
   };
-  statusEl.textContent = "손바닥으로 공을 잡아보세요!";
+
+  const nowFistClosed = isFist(landmarks);
+  // 주먹을 새로 쥐는 순간에만 한 번 잡기 동작을 발생시킵니다.
+  // 주먹을 계속 쥐고 있어도 반복해서 잡히지 않습니다.
+  if (nowFistClosed && !fistClosed) grabTriggered = true;
+  fistClosed = nowFistClosed;
+  statusEl.textContent = fistClosed ? "주먹을 쥐었어요! (손을 펴면 다시 잡을 수 있어요)" : "주먹을 쥐면 공을 잡을 수 있어요";
 }
 
 function spawnBall(now) {
@@ -147,17 +181,27 @@ function update(dt, now) {
   spawnBall(now);
   const h = canvas.clientHeight;
   const w = canvas.clientWidth;
-  for (const ball of balls) {
-    ball.y += ball.speed * dt;
-    if (cursor && !ball.caught) {
+  for (const ball of balls) ball.y += ball.speed * dt;
+
+  if (grabTriggered && cursor) {
+    // 한 번 주먹을 쥘 때 겹친 공 중 가장 가까운 하나만 잡습니다.
+    let target = null;
+    let closestDistance = Infinity;
+    for (const ball of balls) {
+      if (ball.caught) continue;
       const distance = Math.hypot(cursor.x - ball.x, cursor.y - ball.y);
-      if (distance < ball.radius + 62) {
-        ball.caught = true;
-        score += 1;
-        scoreEl.textContent = score;
+      if (distance < ball.radius + 24 && distance < closestDistance) {
+        target = ball;
+        closestDistance = distance;
       }
     }
+    if (target) {
+      target.caught = true;
+      score += 1;
+      scoreEl.textContent = score;
+    }
   }
+  grabTriggered = false;
   balls = balls.filter(ball => !ball.caught && ball.y < h + 50 && ball.x > -50 && ball.x < w + 50);
 }
 
@@ -194,14 +238,14 @@ function draw() {
   if (cursor) {
     ctx.beginPath();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = "#7fffd4";
-    ctx.fillStyle = "#7fffd433";
-    ctx.arc(cursor.x, cursor.y, 42, 0, Math.PI * 2);
+    ctx.strokeStyle = fistClosed ? "#ffcb6b" : "#ffffff";
+    ctx.fillStyle = fistClosed ? "#ffcb6b33" : "#ffffff22";
+    ctx.arc(cursor.x, cursor.y, 17, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
     ctx.fillStyle = "#ffffff";
-    ctx.arc(cursor.x, cursor.y, 5, 0, Math.PI * 2);
+    ctx.arc(cursor.x, cursor.y, 4, 0, Math.PI * 2);
     ctx.fill();
   }
 }
