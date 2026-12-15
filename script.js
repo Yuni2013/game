@@ -190,7 +190,7 @@ function update(dt, now) {
     for (const ball of balls) {
       if (ball.caught) continue;
       const distance = Math.hypot(cursor.x - ball.x, cursor.y - ball.y);
-      if (distance < ball.radius + 24 && distance < closestDistance) {
+      if (distance < ball.radius + 42 && distance < closestDistance) {
         target = ball;
         closestDistance = distance;
       }
