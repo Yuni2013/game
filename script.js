@@ -21,7 +21,6 @@ let lastSpawn = 0;
 let lastFrame = 0;
 let lastVideoTime = -1;
 let cursor = null;
-let pinching = false;
 let balls = [];
 let animationId;
 let timerId;
@@ -81,11 +80,11 @@ function beginGame() {
   timeLeft = 30;
   balls = [];
   cursor = null;
-  pinching = false;
   lastSpawn = 0;
+  lastVideoTime = -1;
   scoreEl.textContent = score;
   timeEl.textContent = timeLeft;
-  statusEl.textContent = "손을 화면에 보여주세요";
+  statusEl.textContent = "손바닥을 화면에 보여주세요";
   resultPanel.classList.add("hidden");
   running = true;
   lastFrame = performance.now();
@@ -116,31 +115,30 @@ function detectHand() {
   const landmarks = result.landmarks?.[0];
   if (!landmarks) {
     cursor = null;
-    pinching = false;
-    statusEl.textContent = "손을 화면에 보여주세요";
+    statusEl.textContent = "손바닥을 화면에 보여주세요";
     return;
   }
-  const indexTip = landmarks[8];
-  const thumbTip = landmarks[4];
-  const x = (1 - indexTip.x) * canvas.clientWidth;
-  const y = indexTip.y * canvas.clientHeight;
-  cursor = { x, y };
-  const dx = indexTip.x - thumbTip.x;
-  const dy = indexTip.y - thumbTip.y;
-  const distance = Math.hypot(dx, dy);
-  pinching = distance < 0.055;
-  statusEl.textContent = pinching ? "잡기!" : "손 인식 중";
+
+  // 손목과 손가락 관절을 평균 내 손바닥 중앙을 커서로 사용합니다.
+  const palmPoints = [landmarks[0], landmarks[5], landmarks[9], landmarks[13], landmarks[17]];
+  const centerX = palmPoints.reduce((sum, point) => sum + point.x, 0) / palmPoints.length;
+  const centerY = palmPoints.reduce((sum, point) => sum + point.y, 0) / palmPoints.length;
+  cursor = {
+    x: (1 - centerX) * canvas.clientWidth,
+    y: centerY * canvas.clientHeight
+  };
+  statusEl.textContent = "손바닥으로 공을 잡아보세요!";
 }
 
 function spawnBall(now) {
-  if (now - lastSpawn < 850) return;
+  if (now - lastSpawn < 500) return;
   lastSpawn = now;
   const w = canvas.clientWidth;
   balls.push({
-    x: 30 + Math.random() * Math.max(1, w - 60),
-    y: -24,
-    radius: 13 + Math.random() * 10,
-    speed: 105 + Math.random() * 90,
+    x: 34 + Math.random() * Math.max(1, w - 68),
+    y: -38,
+    radius: 22 + Math.random() * 12,
+    speed: 55 + Math.random() * 45,
     color: COLORS[Math.floor(Math.random() * COLORS.length)]
   });
 }
@@ -151,16 +149,16 @@ function update(dt, now) {
   const w = canvas.clientWidth;
   for (const ball of balls) {
     ball.y += ball.speed * dt;
-    if (pinching && cursor) {
+    if (cursor && !ball.caught) {
       const distance = Math.hypot(cursor.x - ball.x, cursor.y - ball.y);
-      if (distance < ball.radius + 24) {
+      if (distance < ball.radius + 62) {
         ball.caught = true;
         score += 1;
         scoreEl.textContent = score;
       }
     }
   }
-  balls = balls.filter(ball => !ball.caught && ball.y < h + 40 && ball.x > -40 && ball.x < w + 40);
+  balls = balls.filter(ball => !ball.caught && ball.y < h + 50 && ball.x > -50 && ball.x < w + 50);
 }
 
 function draw() {
@@ -196,14 +194,14 @@ function draw() {
   if (cursor) {
     ctx.beginPath();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = pinching ? "#7fffd4" : "#ffffff";
-    ctx.fillStyle = pinching ? "#7fffd455" : "#ffffff22";
-    ctx.arc(cursor.x, cursor.y, pinching ? 22 : 17, 0, Math.PI * 2);
+    ctx.strokeStyle = "#7fffd4";
+    ctx.fillStyle = "#7fffd433";
+    ctx.arc(cursor.x, cursor.y, 42, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
     ctx.fillStyle = "#ffffff";
-    ctx.arc(cursor.x, cursor.y, 4, 0, Math.PI * 2);
+    ctx.arc(cursor.x, cursor.y, 5, 0, Math.PI * 2);
     ctx.fill();
   }
 }
